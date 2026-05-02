@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Solitaire Game</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            font-family: 'Arial', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+            max-width: 1000px;
+        }
+
+        h1 {
+            color: white;
+            text-align: center;
+            margin-bottom: 20px;
+            font-size: 2.5em;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+        }
+
+        .stats {
+            display: flex;
+            justify-content: space-around;
+            color: white;
+            margin-bottom: 20px;
+            font-size: 1.1em;
+        }
+
+        .stat {
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 1.5em;
+            font-weight: bold;
+            color: #00ff88;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            margin-bottom: 20px;
+        }
+
+        button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            font-size: 1em;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            font-weight: bold;
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        .game-board {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 15px;
+            margin-bottom: 30px;
+        }
+
+        .column {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            min-height: 400px;
+        }
+
+        .card {
+            width: 80px;
+            height: 120px;
+            background: linear-gradient(135deg, #ffffff 0%, #f0f0f0 100%);
+            border: 2px solid #333;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+            user-select: none;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 6px 12px rgba(0, 0, 0, 0.3);
+        }
+
+        .card.red {
+            color: #d32f2f;
+        }
+
+        .card.black {
+            color: #000;
+        }
+
+        .card.empty {
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px dashed rgba(255, 255, 255, 0.5);
+            cursor: default;
+        }
+
+        .card.empty:hover {
+            transform: none;
+            box-shadow: none;
+        }
+
+        .card.selected {
+            transform: scale(1.05);
+            box-shadow: 0 0 20px rgba(0, 255, 136, 0.6);
+        }
+
+        .card.disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .message {
+            text-align: center;
+            color: white;
+            font-size: 1.2em;
+            font-weight: bold;
+            height: 30px;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+        }
+
+        .message.success {
+            color: #00ff88;
+        }
+
+        .message.error {
+            color: #ff4444;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🃏 Solitaire</h1>
+        
+        <div class="stats">
+            <div class="stat">
+                <div>Moves</div>
+                <div class="stat-value" id="moves">0</div>
+            </div>
+            <div class="stat">
+                <div>Remaining</div>
+                <div class="stat-value" id="remaining">52</div>
+            </div>
+            <div class="stat">
+                <div>Score</div>
+                <div class="stat-value" id="score">0</div>
+            </div>
+        </div>
+
+        <div class="controls">
+            <button onclick="game.newGame()">New Game</button>
+            <button onclick="game.undo()">Undo</button>
+            <button onclick="game.resetBoard()">Reset</button>
+        </div>
+
+        <div class="message" id="message"></div>
+
+        <div class="game-board" id="gameBoard"></div>
+    </div>
+
+    <script>
+        const SUITS = ['♠', '♥', '♦', '♣'];
+        const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+        const RANK_VALUES = {
+            'A': 1, '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8,
+            '9': 9, '10': 10, 'J': 11, 'Q': 12, 'K': 13
+        };
+
+        class SolitaireGame {
+            constructor() {
+                this.columns = [[], [], [], [], [], [], []];
+                this.stock = [];
+                this.waste = [];
+                this.foundations = [[], [], [], []];
+                this.moves = 0;
+                this.score = 0;
+                this.history = [];
+                this.selectedCard = null;
+                this.selectedColumn = null;
+                this.newGame();
+            }
+
+            createDeck() {
+                const deck = [];
+                for (let suit of SUITS) {
+                    for (let rank of RANKS) {
+                        deck.push({ suit, rank, faceUp: false });
+                    }
+                }
+                return deck.sort(() => Math.random() - 0.5);
+            }
+
+            newGame() {
+                this.columns = [[], [], [], [], [], [], []];
+                this.foundations = [[], [], [], []];
+                this.moves = 0;
+                this.score = 0;
+                this.history = [];
+                this.selectedCard = null;
+                this.selectedColumn = null;
+
+                const deck = this.createDeck();
+                
+                // Deal cards to columns
+                for (let i = 0; i < 7; i++) {
+                    for (let j = i; j < 7; j++) {
+                        this.columns[j].push({
+                            ...deck.pop(),
+                            faceUp: i === j
+                        });
+                    }
+                }
+
+                // Remaining cards go to stock
+                this.stock = deck.map(card => ({ ...card, faceUp: false }));
+                this.waste = [];
+
+                this.render();
+                this.showMessage('New game started!', 'success');
+            }
+
+            resetBoard() {
+                this.newGame();
+            }
+
+            undo() {
+                if (this.history.length > 0) {
+                    const state = this.history.pop();
+                    this.columns = JSON.parse(JSON.stringify(state.columns));
+                    this.foundations = JSON.parse(JSON.stringify(state.foundations));
+                    this.waste = JSON.parse(JSON.stringify(state.waste));
+                    this.stock = JSON.parse(JSON.stringify(state.stock));
+                    this.moves = state.moves;
+                    this.score = state.score;
+                    this.selectedCard = null;
+                    this.selectedColumn = null;
+                    this.render();
+                    this.showMessage('Move undone!', 'success');
+                }
+            }
+
+            saveState() {
+                this.history.push({
+                    columns: JSON.parse(JSON.stringify(this.columns)),
+                    foundations: JSON.parse(JSON.stringify(this.foundations)),
+                    waste: JSON.parse(JSON.stringify(this.waste)),
+                    stock: JSON.parse(JSON.stringify(this.stock)),
+                    moves: this.moves,
+                    score: this.score
+                });
+            }
+
+            drawFromStock() {
+                if (this.stock.length === 0) {
+                    if (this.waste.length === 0) {
+                        this.showMessage('No more cards!', 'error');
+                        return;
+                    }
+                    this.stock = this.waste.reverse();
+                    this.waste = [];
+                } else {
+                    const card = this.stock.pop();
+                    card.faceUp = true;
+                    this.waste.push(card);
+                }
+                this.render();
+            }
+
+            selectCard(columnIndex, cardIndex) {
+                const column = this.columns[columnIndex];
+                if (!column[cardIndex] || !column[cardIndex].faceUp) return;
+
+                if (this.selectedColumn === columnIndex && this.selectedCard === cardIndex) {
+                    this.selectedCard = null;
+                    this.selectedColumn = null;
+                    this.render();
+                    return;
+                }
+
+                this.selectedCard = cardIndex;
+                this.selectedColumn = columnIndex;
+                this.render();
+            }
+
+            moveCard(fromCol, fromIdx, toCol) {
+                const card = this.columns[fromCol][fromIdx];
+                const toColumn = this.columns[toCol];
+                
+                if (toColumn.length === 0) {
+                    if (card.rank !== 'K') {
+                        this.showMessage('Only Kings can start a column!', 'error');
+                        return;
+                    }
+                } else {
+                    const topCard = toColumn[toColumn.length - 1];
+                    const fromValue = RANK_VALUES[card.rank];
+                    const toValue = RANK_VALUES[topCard.rank];
+                    
+                    if (fromValue !== toValue - 1) {
+                        this.showMessage('Invalid move! Cards must be in descending order.', 'error');
+                        return;
+                    }
+
+                    if (this.getCardColor(card) === this.getCardColor(topCard)) {
+                        this.showMessage('Cards must be of opposite colors!', 'error');
+                        return;
+                    }
+                }
+
+                this.saveState();
+                
+                // Move all cards from selected index onwards
+                const movedCards = this.columns[fromCol].splice(fromIdx);
+                this.columns[toCol].push(...movedCards);
+
+                // Flip top card of from column if it exists
+                if (this.columns[fromCol].length > 0) {
+                    this.columns[fromCol][this.columns[fromCol].length - 1].faceUp = true;
+                }
+
+                this.moves++;
+                this.score += 10;
+                this.selectedCard = null;
+                this.selectedColumn = null;
+                this.checkWin();
+                this.render();
+            }
+
+            getCardColor(card) {
+                return card.suit === '♥' || card.suit === '♦' ? 'red' : 'black';
+            }
+
+            checkWin() {
+                const totalCards = this.columns.reduce((sum, col) => sum + col.length, 0) + 
+                                   this.stock.length + this.waste.length;
+                
+                if (totalCards === 0) {
+                    this.showMessage('🎉 You Won! Congratulations! 🎉', 'success');
+                    this.score += 100;
+                }
+            }
+
+            showMessage(text, type = '') {
+                const messageEl = document.getElementById('message');
+                messageEl.textContent = text;
+                messageEl.className = `message ${type}`;
+                setTimeout(() => {
+                    messageEl.textContent = '';
+                    messageEl.className = 'message';
+                }, 3000);
+            }
+
+            render() {
+                const gameBoard = document.getElementById('gameBoard');
+                gameBoard.innerHTML = '';
+
+                for (let colIdx = 0; colIdx < 7; colIdx++) {
+                    const columnEl = document.createElement('div');
+                    columnEl.className = 'column';
+
+                    const column = this.columns[colIdx];
+
+                    if (column.length === 0) {
+                        const emptyCard = document.createElement('div');
+                        emptyCard.className = 'card empty';
+                        emptyCard.onclick = () => {
+                            if (this.selectedCard !== null && this.selectedColumn !== null) {
+                                this.moveCard(this.selectedColumn, this.selectedCard, colIdx);
+                            }
+                        };
+                        columnEl.appendChild(emptyCard);
+                    } else {
+                        column.forEach((card, cardIdx) => {
+                            const cardEl = document.createElement('div');
+                            cardEl.className = `card ${this.getCardColor(card)}`;
+                            
+                            if (card.faceUp) {
+                                cardEl.textContent = `${card.rank}${card.suit}`;
+                                cardEl.style.cursor = 'pointer';
+                                
+                                if (this.selectedColumn === colIdx && this.selectedCard === cardIdx) {
+                                    cardEl.classList.add('selected');
+                                }
+
+                                cardEl.onclick = () => {
+                                    if (this.selectedCard !== null && this.selectedColumn !== null) {
+                                        if (this.selectedColumn !== colIdx || this.selectedCard !== cardIdx) {
+                                            this.moveCard(this.selectedColumn, this.selectedCard, colIdx);
+                                        } else {
+                                            this.selectCard(colIdx, cardIdx);
+                                        }
+                                    } else {
+                                        this.selectCard(colIdx, cardIdx);
+                                    }
+                                };
+                            } else {
+                                cardEl.textContent = '🂠';
+                                cardEl.style.cursor = 'default';
+                            }
+
+                            columnEl.appendChild(cardEl);
+                        });
+                    }
+
+                    gameBoard.appendChild(columnEl);
+                }
+
+                // Update stats
+                const remaining = this.columns.reduce((sum, col) => sum + col.length, 0) + 
+                                 this.stock.length + this.waste.length;
+                document.getElementById('moves').textContent = this.moves;
+                document.getElementById('remaining').textContent = remaining;
+                document.getElementById('score').textContent = this.score;
+            }
+        }
+
+        const game = new SolitaireGame();
+    </script>
+</body>
+</html>
